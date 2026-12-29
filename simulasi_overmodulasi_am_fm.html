@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Overmodulasi Demodulator AM & FM</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Kustomisasi scrollbar & slider untuk tampilan laboratorium modern */
+        body {
+            background-color: #0b1120;
+            color: #e2e8f0;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 9999px;
+            background: #1e293b;
+            border: 1px solid #334155;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #06b6d4;
+            cursor: pointer;
+            margin-top: -7px;
+            box-shadow: 0 0 12px rgba(6, 182, 212, 0.7);
+            border: 2px solid #cffafe;
+            transition: transform 0.1s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        .canvas-grid-bg {
+            background-color: #070b14;
+            background-image: 
+                linear-gradient(rgba(30, 41, 59, 0.45) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(30, 41, 59, 0.45) 1px, transparent 1px);
+            background-size: 28px 28px;
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(239, 68, 68, 0.8); box-shadow: 0 0 15px rgba(239, 68, 68, 0.25); }
+            50% { border-color: rgba(239, 68, 68, 0.3); box-shadow: 0 0 5px rgba(239, 68, 68, 0.1); }
+        }
+        .alert-pulse {
+            animation: pulse-border 1.6s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-white">
+
+    <!-- Header & Navigasi Tab -->
+    <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Simulasi Overmodulasi AM & FM</h1>
+                        <p class="text-xs sm:text-sm text-slate-400">Laboratorium Visual Osiloskop & Spektrum Demodulator</p>
+                    </div>
+                </div>
+
+                <!-- Navigasi Tab -->
+                <div class="flex p-1 bg-slate-950 rounded-xl border border-slate-800 w-full md:w-auto">
+                    <button id="tab-am" onclick="switchTab('am')" class="flex-1 md:flex-none px-4 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 bg-cyan-600 text-white shadow-md">
+                        Modulasi Amplitudo (AM)
+                    </button>
+                    <button id="tab-fm" onclick="switchTab('fm')" class="flex-1 md:flex-none px-4 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 text-slate-400 hover:text-white">
+                        Modulasi Frekuensi (FM)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten Utama -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- ========================================================== -->
+        <!-- PANEL TAB 1: MODULASI AMPLITUDO (AM)                       -->
+        <!-- ========================================================== -->
+        <section id="panel-am" class="space-y-6">
+            <!-- Baris Kontrol & Status AM -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- Kontrol Slider & Preset -->
+                <div class="lg:col-span-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                        <label for="am-slider" class="text-sm font-semibold text-slate-200">
+                            Indeks Modulasi (<span class="font-mono text-cyan-400">m</span>)
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <span id="am-value-display" class="font-mono text-lg font-bold text-cyan-400 bg-slate-950 px-3 py-1 rounded-lg border border-slate-800">
+                                1.50 (150%)
+                            </span>
+                        </div>
+                    </div>
+
+                    <input id="am-slider" type="range" min="0.1" max="2.0" step="0.05" value="1.5" class="w-full mb-4">
+                    
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <!-- Preset Tombol -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs text-slate-400 mr-1">Preset:</span>
+                            <button onclick="setAmValue(0.8)" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-950/60 text-emerald-300 border border-emerald-700/50 hover:bg-emerald-900/80 transition">
+                                Normal (m = 0.8)
+                            </button>
+                            <button onclick="setAmValue(1.0)" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-950/60 text-amber-300 border border-amber-700/50 hover:bg-amber-900/80 transition">
+                                Kritis (m = 1.0)
+                            </button>
+                            <button onclick="setAmValue(1.6)" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-rose-950/60 text-rose-300 border border-rose-700/50 hover:bg-rose-900/80 transition">
+                                Overmodulasi (m = 1.6)
+                            </button>
+                        </div>
+
+                        <!-- Kontrol Play/Pause & Audio -->
+                        <div class="flex items-center gap-2">
+                            <button id="am-play-btn" onclick="togglePlay()" class="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition">
+                                <span id="am-play-icon">⏸</span>
+                                <span id="am-play-text">Jeda</span>
+                            </button>
+                            <button id="am-audio-btn" onclick="toggleAudio('am')" class="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 transition">
+                                <span>🔊</span>
+                                <span id="am-audio-text">Putar Suara Demo</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Indikator Status AM -->
+                <div id="am-status-card" class="lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-rose-950/40 border-rose-500/70 alert-pulse">
+                    <div class="text-xs uppercase tracking-wider font-semibold text-slate-300 mb-1">Status Sinyal & Demodulator</div>
+                    <div id="am-status-title" class="text-lg font-bold text-rose-400">
+                        OVERMODULASI (m &gt; 1)
+                    </div>
+                    <div id="am-status-sub" class="text-sm text-rose-200/90 mt-1">
+                        Terjadi Pembalikan Fasa &amp; Distorsi Clipping!
+                    </div>
+                </div>
+            </div>
+
+            <!-- Baris Grafik AM -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Grafik 1: Osiloskop Domain Waktu AM -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                            Osiloskop Domain Waktu (Sinyal AM &amp; Envelope Detector)
+                        </h2>
+                        <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+                            <span class="flex items-center gap-1 text-cyan-400"><span class="w-3 h-0.5 bg-cyan-400 inline-block"></span> Sinyal AM</span>
+                            <span class="flex items-center gap-1 text-emerald-400"><span class="w-3 h-0.5 border-t-2 border-dashed border-emerald-400 inline-block"></span> Amplop Asli</span>
+                            <span class="flex items-center gap-1 text-orange-400"><span class="w-3 h-0.5 bg-orange-400 inline-block"></span> Output Detektor</span>
+                        </div>
+                    </div>
+                    <div class="relative h-64 sm:h-72 w-full rounded-xl overflow-hidden border border-slate-800 canvas-grid-bg">
+                        <canvas id="am-time-canvas"></canvas>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2.5">
+                        Saat <span class="font-mono text-slate-200">m &gt; 1</span>, bagian lembah sinyal mengalami <strong>pembalikan fasa</strong> sehingga pembacaan <em>Envelope Detector</em> (garis oranye) terlipat ke atas.
+                    </p>
+                </div>
+
+                <!-- Grafik 2: Spektrum Frekuensi / FFT AM -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                            Spektrum Frekuensi / FFT (Harmonik &amp; Splatter)
+                        </h2>
+                        <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+                            <span class="flex items-center gap-1 text-cyan-400"><span class="w-2.5 h-2.5 bg-cyan-500 rounded-sm inline-block"></span> Carrier / Sideband</span>
+                            <span class="flex items-center gap-1 text-rose-400"><span class="w-2.5 h-2.5 bg-rose-500/70 rounded-sm inline-block"></span> Splatter Harmonik</span>
+                        </div>
+                    </div>
+                    <div class="relative h-64 sm:h-72 w-full rounded-xl overflow-hidden border border-slate-800 canvas-grid-bg">
+                        <canvas id="am-spec-canvas"></canvas>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2.5">
+                        Area arsir merah menandai <strong>kanal frekuensi sebelah</strong>. Pemotongan sinyal mendadak memunculkan harmonik palsu yang melebar (<em>splatter</em>) dan menginterferensi kanal lain.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Panel Penjelasan Ringkas AM -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-2">
+                    <span>📘</span> Analisis Kondisi Saat Ini (Modulasi Amplitudo)
+                </h3>
+                <div id="am-explanation" class="text-sm text-slate-300 leading-relaxed space-y-2">
+                    <!-- Diisi secara dinamis oleh JavaScript -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================== -->
+        <!-- PANEL TAB 2: MODULASI FREKUENSI (FM)                       -->
+        <!-- ========================================================== -->
+        <section id="panel-fm" class="space-y-6 hidden">
+            <!-- Baris Kontrol & Status FM -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- Kontrol Slider & Preset FM -->
+                <div class="lg:col-span-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                        <label for="fm-slider" class="text-sm font-semibold text-slate-200">
+                            Deviasi Frekuensi (<span class="font-mono text-cyan-400">Δf</span>) — Batas Filter IF: <span class="font-mono text-rose-400">±75 kHz</span>
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <span id="fm-value-display" class="font-mono text-lg font-bold text-cyan-400 bg-slate-950 px-3 py-1 rounded-lg border border-slate-800">
+                                ±125 kHz
+                            </span>
+                        </div>
+                    </div>
+
+                    <input id="fm-slider" type="range" min="20" max="150" step="1" value="125" class="w-full mb-4">
+                    
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <!-- Preset Tombol FM -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs text-slate-400 mr-1">Preset:</span>
+                            <button onclick="setFmValue(50)" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-950/60 text-emerald-300 border border-emerald-700/50 hover:bg-emerald-900/80 transition">
+                                Normal (±50 kHz)
+                            </button>
+                            <button onclick="setFmValue(75)" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-950/60 text-amber-300 border border-amber-700/50 hover:bg-amber-900/80 transition">
+                                Batas Maks (±75 kHz)
+                            </button>
+                            <button onclick="setFmValue(125)" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-rose-950/60 text-rose-300 border border-rose-700/50 hover:bg-rose-900/80 transition">
+                                Overmodulasi (±125 kHz)
+                            </button>
+                        </div>
+
+                        <!-- Kontrol Play/Pause & Audio -->
+                        <div class="flex items-center gap-2">
+                            <button id="fm-play-btn" onclick="togglePlay()" class="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition">
+                                <span id="fm-play-icon">⏸</span>
+                                <span id="fm-play-text">Jeda</span>
+                            </button>
+                            <button id="fm-audio-btn" onclick="toggleAudio('fm')" class="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 transition">
+                                <span>🔊</span>
+                                <span id="fm-audio-text">Putar Suara Demo</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Indikator Status FM -->
+                <div id="fm-status-card" class="lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-rose-950/40 border-rose-500/70 alert-pulse">
+                    <div class="text-xs uppercase tracking-wider font-semibold text-slate-300 mb-1">Status Filter IF &amp; PLL</div>
+                    <div id="fm-status-title" class="text-lg font-bold text-rose-400">
+                        OVERMODULASI
+                    </div>
+                    <div id="fm-status-sub" class="text-sm text-rose-200/90 mt-1">
+                        Clipping Filter IF &amp; PLL Loss of Lock!
+                    </div>
+                </div>
+            </div>
+
+            <!-- Baris Grafik FM -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Grafik 1: Sinyal FM & Batas Filter IF -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                            Frekuensi Sesaat Sinyal FM &amp; Batas Filter IF
+                        </h2>
+                        <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+                            <span class="flex items-center gap-1 text-cyan-400"><span class="w-3 h-0.5 bg-cyan-400 inline-block"></span> Ayunan Δf</span>
+                            <span class="flex items-center gap-1 text-rose-400"><span class="w-3 h-0.5 border-t-2 border-dashed border-rose-500 inline-block"></span> Batas ±75 kHz</span>
+                        </div>
+                    </div>
+                    <div class="relative h-64 sm:h-72 w-full rounded-xl overflow-hidden border border-slate-800 canvas-grid-bg">
+                        <canvas id="fm-if-canvas"></canvas>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2.5">
+                        Ayunan frekuensi yang keluar dari rentang filter IF (<span class="font-mono text-rose-400">±75 kHz</span>) ditandai warna merah dan akan terpotong sebelum masuk ke demodulator.
+                    </p>
+                </div>
+
+                <!-- Grafik 2: Output Demodulator (Discriminator & PLL) -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-orange-400"></span>
+                            Output Demodulator (Discriminator &amp; PLL)
+                        </h2>
+                        <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+                            <span class="flex items-center gap-1 text-emerald-400"><span class="w-3 h-0.5 border-t-2 border-dashed border-emerald-400 inline-block"></span> Sinyal Asli</span>
+                            <span class="flex items-center gap-1 text-orange-400"><span class="w-3 h-0.5 bg-orange-400 inline-block"></span> Output Audio</span>
+                        </div>
+                    </div>
+                    <div class="relative h-64 sm:h-72 w-full rounded-xl overflow-hidden border border-slate-800 canvas-grid-bg">
+                        <canvas id="fm-out-canvas"></canvas>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2.5">
+                        Jika deviasi melebihi <span class="font-mono text-slate-200">75 kHz</span>, puncak audio terpotong (<em>clipping/buzzing</em>). Di atas <span class="font-mono text-rose-400">110 kHz</span>, PLL kehilangan kunci (<em>white noise</em>).
+                    </p>
+                </div>
+            </div>
+
+            <!-- Panel Penjelasan Ringkas FM -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-2">
+                    <span>📘</span> Analisis Kondisi Saat Ini (Modulasi Frekuensi)
+                </h3>
+                <div id="fm-explanation" class="text-sm text-slate-300 leading-relaxed space-y-2">
+                    <!-- Diisi secara dinamis oleh JavaScript -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 py-4 text-center text-xs text-slate-500">
+        Simulasi Interaktif Telekomunikasi &bull; Visualisasi Real-Time 60fps &amp; Web Audio API
+    </footer>
+
+    <!-- Logika Simulasi, Canvas & Audio -->
+    <script>
+        // ============================================================
+        // 1. STATE GLOBAL SIMULASI
+        // ============================================================
+        const state = {
+            activeTab: 'am',     // 'am' atau 'fm'
+            isPlaying: true,     // animasi Play/Pause
+            phase: 0,            // fase animasi waktu
+            amIndex: 1.5,        // default 1.5 (150%) sesuai permintaan
+            fmDev: 125,          // default ±125 kHz (overmodulasi)
+            fmIfLimit: 75,       // batas filter IF ±75 kHz
+            audioActive: false,  // apakah demo audio sedang berjalan
+            audioMode: null      // 'am' atau 'fm'
+        };
+
+        // Referensi Elemen Canvas
+        const canvases = {
+            amTime: document.getElementById('am-time-canvas'),
+            amSpec: document.getElementById('am-spec-canvas'),
+            fmIf: document.getElementById('fm-if-canvas'),
+            fmOut: document.getElementById('fm-out-canvas')
+        };
+
+        // ============================================================
+        // 2. PENYESUAIAN UKURAN CANVAS RESPONSIF (HiDPI / Retina)
+        // ============================================================
+        function resizeAllCanvases() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            Object.values(canvases).forEach(canvas => {
+                if (!canvas) return;
+                const rect = canvas.parentElement.getBoundingClientRect();
+                if (rect.width === 0 || rect.height === 0) return;
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            });
+        }
+        window.addEventListener('resize', resizeAllCanvases);
+
+        // ============================================================
+        // 3. NAVIGASI TAB & KONTROL UI
+        // ============================================================
+        function switchTab(tab) {
+            state.activeTab = tab;
+            const tabAm = document.getElementById('tab-am');
+            const tabFm = document.getElementById('tab-fm');
+            const panelAm = document.getElementById('panel-am');
+            const panelFm = document.getElementById('panel-fm');
+
+            if (tab === 'am') {
+                tabAm.className = "flex-1 md:flex-none px-4 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 bg-cyan-600 text-white shadow-md";
+                tabFm.className = "flex-1 md:flex-none px-4 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 text-slate-400 hover:text-white";
+                panelAm.classList.remove('hidden');
+                panelFm.classList.add('hidden');
+            } else {
+                tabFm.className = "flex-1 md:flex-none px-4 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 bg-cyan-600 text-white shadow-md";
+                tabAm.className = "flex-1 md:flex-none px-4 sm:px-5 py-2 rounded-lg text-sm font-semibold transition-all duration-200 text-slate-400 hover:text-white";
+                panelFm.classList.remove('hidden');
+                panelAm.classList.add('hidden');
+            }
+
+            // Hentikan audio saat berpindah tab agar tidak membingungkan
+            if (state.audioActive && state.audioMode !== tab) {
+                stopAudio();
+            }
+
+            // Beri jeda satu frame agar ukuran canvas terhitung setelah class hidden dilepas
+            requestAnimationFrame(resizeAllCanvases);
+        }
+
+        function togglePlay() {
+            state.isPlaying = !state.isPlaying;
+            const icon = state.isPlaying ? '⏸' : '▶';
+            const text = state.isPlaying ? 'Jeda' : 'Putar';
+            document.getElementById('am-play-icon').textContent = icon;
+            document.getElementById('am-play-text').textContent = text;
+            document.getElementById('fm-play-icon').textContent = icon;
+            document.getElementById('fm-play-text').textContent = text;
+        }
+
+        function setAmValue(val) {
+            state.amIndex = val;
+            document.getElementById('am-slider').value = val;
+            updateAmUI();
+        }
+
+        function setFmValue(val) {
+            state.fmDev = val;
+            document.getElementById('fm-slider').value = val;
+            updateFmUI();
+        }
+
+        // Event listener slider
+        document.getElementById('am-slider').addEventListener('input', (e) => {
+            state.amIndex = parseFloat(e.target.value);
+            updateAmUI();
+        });
+        document.getElementById('fm-slider').addEventListener('input', (e) => {
+            state.fmDev = parseInt(e.target.value, 10);
+            updateFmUI();
+        });
+
+        // Update indikator status & penjelasan AM
+        function updateAmUI() {
+            const m = state.amIndex;
+            document.getElementById('am-value-display').textContent = `${m.toFixed(2)} (${Math.round(m * 100)}%)`;
+
+            const card = document.getElementById('am-status-card');
+            const title = document.getElementById('am-status-title');
+            const sub = document.getElementById('am-status-sub');
+            const exp = document.getElementById('am-explanation');
+
+            if (m < 0.98) {
+                card.className = "lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-emerald-950/40 border-emerald-500/60";
+                title.className = "text-lg font-bold text-emerald-400";
+                title.textContent = "Normal (m < 1)";
+                sub.className = "text-sm text-emerald-200/90 mt-1";
+                sub.textContent = "Amplop sinyal utuh & mudah didemodulasi.";
+                exp.innerHTML = `<p>Pada kondisi <strong>Normal (m = ${m.toFixed(2)})</strong>, amplop sinyal AM selalu bernilai positif. <strong>Envelope Detector</strong> mampu mengikuti kontur puncak sinyal secara sempurna tanpa cacat. Pada spektrum frekuensi, hanya terdapat sinyal <em>Carrier</em> dan sepasang <em>Sideband</em> bersih tanpa harmonik palsu yang mengganggu kanal sebelah.</p>`;
+            } else if (m <= 1.02) {
+                card.className = "lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-amber-950/40 border-amber-500/60";
+                title.className = "text-lg font-bold text-amber-400";
+                title.textContent = "Modulasi Penuh (m = 1)";
+                sub.className = "text-sm text-amber-200/90 mt-1";
+                sub.textContent = "Batas kritis 100%. Efisiensi daya maksimum.";
+                exp.innerHTML = `<p>Pada kondisi <strong>Modulasi Penuh (m = 1.00)</strong>, lembah amplop sinyal AM tepat menyentuh garis nol. Ini adalah batas maksimum sebelum terjadi overmodulasi. Sedikit saja kenaikan amplitudo sinyal informasi akan menyebabkan pembalikan fasa.</p>`;
+            } else {
+                card.className = "lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-rose-950/40 border-rose-500/70 alert-pulse";
+                title.className = "text-lg font-bold text-rose-400";
+                title.textContent = "OVERMODULASI (m > 1)";
+                sub.className = "text-sm text-rose-200/90 mt-1";
+                sub.textContent = "Terjadi Pembalikan Fasa!";
+                exp.innerHTML = `<p><strong>Terjadi Overmodulasi (m = ${m.toFixed(2)}):</strong></p>
+                <ul class="list-disc list-inside space-y-1 text-slate-300">
+                    <li><strong>Envelope Detector &amp; Phase Reversal:</strong> Bagian lembah amplop yang bernilai negatif mengalami <em>pembalikan fasa 180°</em>. Karena Envelope Detector hanya membaca kontur luar/puncak, lembah tersebut <strong>terlipat ke atas</strong> (garis oranye), menghasilkan distorsi parah (suara serak/pecah).</li>
+                    <li><strong>Harmonik &amp; Splatter:</strong> Perubahan tajam akibat pembalikan fasa menciptakan harmonik frekuensi tinggi yang melebar ke luar bandwidth utama (<strong>splatter</strong> berwarna merah di spektrum) sehingga menginterferensi kanal radio di sebelahnya.</li>
+                </ul>`;
+            }
+        }
+
+        // Update indikator status & penjelasan FM
+        function updateFmUI() {
+            const df = state.fmDev;
+            document.getElementById('fm-value-display').textContent = `±${df} kHz`;
+
+            const card = document.getElementById('fm-status-card');
+            const title = document.getElementById('fm-status-title');
+            const sub = document.getElementById('fm-status-sub');
+            const exp = document.getElementById('fm-explanation');
+
+            if (df <= 65) {
+                card.className = "lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-emerald-950/40 border-emerald-500/60";
+                title.className = "text-lg font-bold text-emerald-400";
+                title.textContent = "Normal";
+                sub.className = "text-sm text-emerald-200/90 mt-1";
+                sub.textContent = "Deviasi berada aman di dalam Filter IF.";
+                exp.innerHTML = `<p>Pada deviasi <strong>±${df} kHz</strong>, seluruh ayunan frekuensi sinyal FM berada di dalam lebar pita <strong>Filter IF (±75 kHz)</strong>. Demodulator (Discriminator / PLL) dapat mengunci sinyal dengan stabil dan menghasilkan output audio yang jernih sesuai sinyal informasi asli.</p>`;
+            } else if (df <= 75) {
+                card.className = "lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-amber-950/40 border-amber-500/60";
+                title.className = "text-lg font-bold text-amber-400";
+                title.textContent = "Mendekati Batas Filter IF";
+                sub.className = "text-sm text-amber-200/90 mt-1";
+                sub.textContent = "Hampir menyentuh batas maksimum ±75 kHz.";
+                exp.innerHTML = `<p>Deviasi <strong>±${df} kHz</strong> mendekati atau tepat di batas maksimum standar siaran FM (±75 kHz). Jika ada lonjakan amplitudo audio sesaat, sinyal akan mulai terpotong oleh Filter IF.</p>`;
+            } else if (df <= 110) {
+                card.className = "lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-orange-950/40 border-orange-500/70";
+                title.className = "text-lg font-bold text-orange-400";
+                title.textContent = "OVERMODULASI (Clipping)";
+                sub.className = "text-sm text-orange-200/90 mt-1";
+                sub.textContent = "Sinyal terpotong Filter IF (±75 kHz)!";
+                exp.innerHTML = `<p><strong>Pemotongan oleh Filter IF &amp; Distorsi:</strong> Ayunan frekuensi <strong>±${df} kHz</strong> telah melampaui batas Filter IF (±75 kHz). Akibatnya, puncak gelombang informasi pada output demodulator menjadi datar/terpotong (<strong>clipping</strong>). Pada audio, ini terdengar sebagai suara yang pecah dan berdengung (<em>buzzing</em>).</p>`;
+            } else {
+                card.className = "lg:col-span-4 rounded-2xl p-5 border flex flex-col justify-center transition-all duration-300 bg-rose-950/40 border-rose-500/70 alert-pulse";
+                title.className = "text-lg font-bold text-rose-400";
+                title.textContent = "OVERMODULASI PARAH!";
+                sub.className = "text-sm text-rose-200/90 mt-1";
+                sub.textContent = "Clipping & PLL Loss of Lock!";
+                exp.innerHTML = `<p><strong>Overmodulasi Ekstrem (±${df} kHz):</strong></p>
+                <ul class="list-disc list-inside space-y-1 text-slate-300">
+                    <li><strong>Clipping Filter IF:</strong> Bagian puncak gelombang terpotong keras di luar batas ±75 kHz sehingga menghasilkan distorsi berat dan <em>buzzing</em>.</li>
+                    <li><strong>PLL Loss of Lock:</strong> Karena deviasi sangat lebar (&gt;110 kHz), rangkaian <em>Phase-Locked Loop</em> (PLL) pada demodulator gagal mempertahankan penguncian fase, memunculkan glitch dan semburan <strong>derau putih (white noise)</strong> kasar pada output audio.</li>
+                </ul>`;
+            }
+        }
+
+        // ============================================================
+        // 4. WEB AUDIO API (SYNTH DEMO SUARA AM & FM)
+        // ============================================================
+        let audioCtx = null;
+        let audioNodes = null;
+        let audioUpdateTimer = null;
+
+        function toggleAudio(mode) {
+            if (state.audioActive && state.audioMode === mode) {
+                stopAudio();
+            } else {
+                stopAudio();
+                startAudio(mode);
+            }
+        }
+
+        function startAudio(mode) {
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContextClass();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                // ScriptProcessor atau AudioNode sederhana untuk simulasi gelombang real-time yang akurat
+                const bufferSize = 2048;
+                const scriptNode = audioCtx.createScriptProcessor(bufferSize, 0, 1);
+                const masterGain = audioCtx.createGain();
+                masterGain.gain.value = 0.14; // Volume aman
+
+                let samplePhase = 0;
+                const sampleRate = audioCtx.sampleRate;
+                const msgFreq = 320; // Nada dasar informasi 320 Hz
+
+                scriptNode.onaudioprocess = (e) => {
+                    const output = e.outputBuffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        const t = samplePhase / sampleRate;
+                        const info = Math.sin(2 * Math.PI * msgFreq * t);
+                        let outSample = 0;
+
+                        if (state.audioMode === 'am') {
+                            // Simulasi Envelope Detector: |1 + m * cos(wt)| - DC offset
+                            const m = state.amIndex;
+                            const env = Math.abs(1 + m * info);
+                            outSample = (env - 1) * 0.7;
+                        } else if (state.audioMode === 'fm') {
+                            // Simulasi Clipping Filter IF ±75 kHz + PLL Loss of Lock white noise
+                            const df = state.fmDev;
+                            const instFreq = df * info;
+                            const clipped = Math.max(-75, Math.min(75, instFreq));
+                            outSample = (clipped / 75) * 0.8;
+
+                            if (df > 110 && Math.abs(instFreq) > 95) {
+                                // White noise / loss of lock burst
+                                const noiseAmt = Math.min(0.9, (df - 110) / 50);
+                                outSample += (Math.random() * 2 - 1) * noiseAmt * 0.65;
+                            }
+                        }
+
+                        // Soft limiter agar tetap aman di telinga
+                        output[i] = Math.max(-0.95, Math.min(0.95, outSample));
+                        samplePhase++;
+                    }
+                };
+
+                scriptNode.connect(masterGain);
+                masterGain.connect(audioCtx.destination);
+
+                audioNodes = { scriptNode, masterGain };
+                state.audioActive = true;
+                state.audioMode = mode;
+
+                const btnText = document.getElementById(`${mode}-audio-text`);
+                const btn = document.getElementById(`${mode}-audio-btn`);
+                if (btnText) btnText.textContent = 'Hentikan Suara';
+                if (btn) btn.className = "flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-500/20 transition";
+            } catch (err) {
+                console.warn('Web Audio API tidak tersedia:', err);
+            }
+        }
+
+        function stopAudio() {
+            if (audioNodes) {
+                try {
+                    audioNodes.scriptNode.disconnect();
+                    audioNodes.masterGain.disconnect();
+                } catch (e) {}
+                audioNodes = null;
+            }
+            state.audioActive = false;
+            state.audioMode = null;
+
+            ['am', 'fm'].forEach(mode => {
+                const btnText = document.getElementById(`${mode}-audio-text`);
+                const btn = document.getElementById(`${mode}-audio-btn`);
+                if (btnText) btnText.textContent = 'Putar Suara Demo';
+                if (btn) btn.className = "flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 transition";
+            });
+        }
+
+        // ============================================================
+        // 5. FUNGSI MENGGAMBAR GRAFIK AM
+        // ============================================================
+        function drawAmTime() {
+            const canvas = canvases.amTime;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.clientWidth;
+            const h = canvas.clientHeight;
+            if (w === 0 || h === 0) return;
+
+            ctx.clearRect(0, 0, w, h);
+            const midY = h / 2;
+            const m = state.amIndex;
+            const maxScale = h * 0.17; // Skala amplitudo carrier agar tetap muat saat m=2.0
+
+            // Garis sumbu tengah (y = 0)
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, midY);
+            ctx.lineTo(w, midY);
+            ctx.stroke();
+
+            // Label sumbu
+            ctx.fillStyle = '#64748b';
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillText('0V', 6, midY - 4);
+            ctx.fillText('Waktu (t) →', w - 72, h - 8);
+
+            const numCycles = 2.5;
+            const carrierMult = 18;
+
+            // 1. Sinyal Termodulasi AM (Cyan)
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            for (let x = 0; x <= w; x++) {
+                const t = (x / w) * numCycles * Math.PI * 2 + state.phase;
+                const env = 1 + m * Math.sin(t);
+                const carrier = Math.sin(t * carrierMult);
+                const y = midY - env * carrier * maxScale;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // 2. Amplop Asli / Idealis (Putus-putus Hijau)
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            for (let x = 0; x <= w; x++) {
+                const t = (x / w) * numCycles * Math.PI * 2 + state.phase;
+                const env = 1 + m * Math.sin(t);
+                const y = midY - env * maxScale;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 3. Output Envelope Detector (Oranye/Merah) - menunjukkan lipatan ke atas saat env < 0
+            ctx.strokeStyle = m > 1.0 ? '#f97316' : '#fb923c';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            for (let x = 0; x <= w; x++) {
+                const t = (x / w) * numCycles * Math.PI * 2 + state.phase;
+                const env = 1 + m * Math.sin(t);
+                const detected = Math.abs(env); // Envelope detector melipat nilai negatif ke positif
+                const y = midY - detected * maxScale;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Sorotan area pembalikan fasa (jika m > 1)
+            if (m > 1.0) {
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+                for (let x = 0; x <= w; x += 2) {
+                    const t = (x / w) * numCycles * Math.PI * 2 + state.phase;
+                    const env = 1 + m * Math.sin(t);
+                    if (env < 0) {
+                        const yNeg = midY - env * maxScale;
+                        const yPos = midY - Math.abs(env) * maxScale;
+                        ctx.fillRect(x, yPos, 2, yNeg - yPos);
+                    }
+                }
+            }
+        }
+
+        function drawAmSpectrum() {
+            const canvas = canvases.amSpec;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.clientWidth;
+            const h = canvas.clientHeight;
+            if (w === 0 || h === 0) return;
+
+            ctx.clearRect(0, 0, w, h);
+            const m = state.amIndex;
+            const baseY = h - 30;
+            const maxBarH = h - 62;
+            const centerX = w / 2;
+
+            // Arsir area kanal frekuensi sebelah (kiri dan kanan)
+            const mainBandHalfW = w * 0.14;
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.10)';
+            ctx.fillRect(0, 0, centerX - mainBandHalfW, baseY);
+            ctx.fillRect(centerX + mainBandHalfW, 0, w - (centerX + mainBandHalfW), baseY);
+
+            // Garis diagonal arsir tipis pada kanal sebelah
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.16)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let i = -baseY; i < centerX - mainBandHalfW; i += 14) {
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i + baseY, baseY);
+            }
+            for (let i = centerX + mainBandHalfW - baseY; i < w; i += 14) {
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i + baseY, baseY);
+            }
+            ctx.stroke();
+
+            // Label kanal sebelah
+            ctx.fillStyle = 'rgba(248, 113, 113, 0.8)';
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.fillText('KANAL SEBELAH', 12, 20);
+            ctx.fillText('KANAL SEBELAH', w - 102, 20);
+
+            // Garis dasar frekuensi
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(10, baseY);
+            ctx.lineTo(w - 10, baseY);
+            ctx.stroke();
+
+            // Helper menggambar batang spektrum
+            const drawBar = (xPos, heightNorm, color, label) => {
+                const bh = Math.min(maxBarH, heightNorm * maxBarH);
+                if (bh < 2) return;
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.roundRect(xPos - 5, baseY - bh, 10, bh, [4, 4, 0, 0]);
+                ctx.fill();
+
+                if (label) {
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.font = '10px JetBrains Mono, monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(label, xPos, baseY + 15);
+                    ctx.textAlign = 'left';
+                }
+            };
+
+            const spacing = w * 0.085;
+            // Carrier (fc)
+            drawBar(centerX, 0.88, '#06b6d4', 'fc');
+            // Sideband utama (fc ± fm)
+            const sbHeight = Math.min(0.85, (m / 2) * 0.85);
+            drawBar(centerX - spacing, sbHeight, '#22d3ee', 'LSB');
+            drawBar(centerX + spacing, sbHeight, '#22d3ee', 'USB');
+
+            // Harmonik Palsu / Splatter saat m > 1
+            if (m > 1.0) {
+                const over = m - 1.0; // 0 hingga 1.0
+                for (let k = 2; k <= 5; k++) {
+                    const jitter = 1 + 0.06 * Math.sin(state.phase * 3 + k * 1.7);
+                    const splatterH = Math.max(0.03, (over * 0.55) / (k * 0.85)) * jitter;
+                    const color = 'rgba(244, 63, 94, 0.88)';
+                    drawBar(centerX - spacing * k, splatterH, color, k === 2 ? '-2fm' : '');
+                    drawBar(centerX + spacing * k, splatterH, color, k === 2 ? '+2fm' : '');
+                }
+            } else {
+                // Label sumbu tambahan agar bersih
+                ctx.fillStyle = '#64748b';
+                ctx.font = '10px JetBrains Mono, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('Frekuensi (f)', centerX, h - 4);
+                ctx.textAlign = 'left';
+            }
+        }
+
+        // ============================================================
+        // 6. FUNGSI MENGGAMBAR GRAFIK FM
+        // ============================================================
+        function drawFmIf() {
+            const canvas = canvases.fmIf;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.clientWidth;
+            const h = canvas.clientHeight;
+            if (w === 0 || h === 0) return;
+
+            ctx.clearRect(0, 0, w, h);
+            const midY = h / 2;
+            const maxFreqScale = 160; // Rentang tampilan vertikal ±160 kHz
+            const pxPerKhz = (h * 0.43) / maxFreqScale;
+
+            const limitYPos = midY - state.fmIfLimit * pxPerKhz;
+            const limitYNeg = midY + state.fmIfLimit * pxPerKhz;
+
+            // Zona bahaya di luar Filter IF (±75 kHz)
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.10)';
+            ctx.fillRect(0, 0, w, limitYPos);
+            ctx.fillRect(0, limitYNeg, w, h - limitYNeg);
+
+            // Garis sumbu 0 kHz
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, midY);
+            ctx.lineTo(w, midY);
+            ctx.stroke();
+
+            // Garis batas Filter IF (±75 kHz)
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([7, 5]);
+            ctx.beginPath();
+            ctx.moveTo(0, limitYPos);
+            ctx.lineTo(w, limitYPos);
+            ctx.moveTo(0, limitYNeg);
+            ctx.lineTo(w, limitYNeg);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Label sumbu
+            ctx.fillStyle = '#f87171';
+            ctx.font = 'bold 10px JetBrains Mono, monospace';
+            ctx.fillText('+75 kHz (Batas IF)', 8, limitYPos - 6);
+            ctx.fillText('-75 kHz (Batas IF)', 8, limitYNeg + 13);
+
+            const numCycles = 2.5;
+            const df = state.fmDev;
+
+            // Gelombang frekuensi sesaat FM
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#22d3ee';
+            ctx.beginPath();
+            for (let x = 0; x <= w; x++) {
+                const t = (x / w) * numCycles * Math.PI * 2 + state.phase;
+                const instFreq = df * Math.sin(t);
+                const y = midY - instFreq * pxPerKhz;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Sorotan bagian yang melewati batas IF (terpotong)
+            if (df > state.fmIfLimit) {
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.40)';
+                for (let x = 0; x <= w; x += 2) {
+                    const t = (x / w) * numCycles * Math.PI * 2 + state.phase;
+                    const instFreq = df * Math.sin(t);
+                    const y = midY - instFreq * pxPerKhz;
+                    if (instFreq > state.fmIfLimit) {
+                        ctx.fillRect(x, y, 2, limitYPos - y);
+                    } else if (instFreq < -state.fmIfLimit) {
+                        ctx.fillRect(x, limitYNeg, 2, y - limitYNeg);
+                    }
+                }
+            }
+        }
+
+        function drawFmOutput() {
+            const canvas = canvases.fmOut;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.clientWidth;
+            const h = canvas.clientHeight;
+            if (w === 0 || h === 0) return;
+
+            ctx.clearRect(0, 0, w, h);
+            const midY = h / 2;
+            const maxFreqScale = 160;
+            const pxPerKhz = (h * 0.43) / maxFreqScale;
+            const numCycles = 2.5;
+            const df = state.fmDev;
+
+            // Sumbu tengah
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, midY);
+            ctx.lineTo(w, midY);
+            ctx.stroke();
+
+            // 1. Sinyal Informasi Asli (Putus-putus Hijau)
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            for (let x = 0; x <= w; x++) {
+                const t = (x / w) * numCycles * Math.PI * 2 + state.phase;
+                const orig = df * Math.sin(t);
+                const y = midY - orig * pxPerKhz;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 2. Output Demodulator (Clipping ±75 kHz + PLL Loss of Lock Noise jika > 110 kHz)
+            ctx.strokeStyle = df > 110 ? '#ef4444' : '#fb923c';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            for (let x = 0; x <= w; x++) {
+                const t = (x / w) * numCycles * Math.PI * 2 + state.phase;
+                const instFreq = df * Math.sin(t);
+                let outFreq = Math.max(-state.fmIfLimit, Math.min(state.fmIfLimit, instFreq));
+
+                // Simulasi glitch / white noise saat PLL Loss of Lock (> 110 kHz)
+                if (df > 110 && Math.abs(instFreq) > 95) {
+                    const intensity = Math.min(1, (df - 110) / 40);
+                    outFreq += (Math.random() - 0.5) * 95 * intensity;
+                }
+
+                const y = midY - outFreq * pxPerKhz;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Label peringatan di dalam canvas jika terjadi Loss of Lock
+            if (df > 110) {
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.9)';
+                ctx.font = 'bold 11px JetBrains Mono, monospace';
+                ctx.fillText('⚠ PLL LOSS OF LOCK (WHITE NOISE)', 12, 22);
+            }
+        }
+
+        // ============================================================
+        // 7. LOOP ANIMASI 60FPS
+        // ============================================================
+        function animate() {
+            if (state.isPlaying) {
+                state.phase += 0.032;
+            }
+
+            if (state.activeTab === 'am') {
+                drawAmTime();
+                drawAmSpectrum();
+            } else {
+                drawFmIf();
+                drawFmOutput();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Inisialisasi saat halaman selesai dimuat
+        window.onload = function () {
+            resizeAllCanvases();
+            updateAmUI();
+            updateFmUI();
+            animate();
+        };
+    </script>
+</body>
+</html>
